@@ -1,0 +1,20 @@
+[package]
+name = "dlltool-shim"
+version = "0.1.0"
+edition = "2021"
+description = "Build tools for rustc on x86_64-pc-windows-gnu: a dlltool replacement (delegates to lld-link) and a linker wrapper that uses rust-lld"
+license = "MIT"
+
+[[bin]]
+name = "dlltool-shim"
+path = "src/main.rs"
+
+[[bin]]
+name = "ld-wrapper"
+path = "src/bin/ld-wrapper.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 1
+strip = true

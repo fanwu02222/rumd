@@ -1,0 +1,23 @@
+# rumd 的 Cargo 配置（针对 rustup 的 x86_64-pc-windows-gnu 工具链）。
+#
+# 换机器 / 换用户后不用手改这个文件：直接运行项目根目录的 build.cmd，它用 rustc --print sysroot
+# 自动推算下面这些路径，并通过环境变量覆盖本文件（环境变量优先级更高）。
+#     build.cmd build --release     发布版
+#     build.cmd run                 调试运行
+# 手动改的话，把下面两处 C:/Users/56392 换成实际的用户目录。
+
+[build]
+# 编译产物目录。必须放在纯英文路径下：GNU 工具链自带的 ld 不能向含中文的路径写文件。
+# Cargo 配置不支持环境变量展开，只能写绝对路径；环境变量 CARGO_TARGET_DIR 优先级更高。
+target-dir = "C:/Users/56392/AppData/Local/rumd/target"
+
+[target.x86_64-pc-windows-gnu]
+# 最终链接走 tools/dlltool-shim 里带的链接器包装（ld.lld.exe），由它调用工具链自带的 rust-lld。
+# 原因：GNU ld 2.44 在把"短导入对象"（raw-dylib 导入库）和 mingw 自带导入库合并时，会把同名 DLL
+# 的第二组导入丢在导入目录之外，exe 一启动就崩溃（0xC0000005，main 之前）。详见
+# tools/dlltool-shim/src/bin/ld-wrapper.rs 顶部的注释。
+#
+# dlltool 替代品（同一目录的 dlltool.exe）无法在这里指定，只能靠 PATH：
+# 直接运行 cargo 之前，先把 %LOCALAPPDATA%\rumd\bin 放到 PATH 最前面（build.cmd 会自动做这件事）。
+# 已经编译过全部依赖之后再改代码，则用不到 dlltool。
+linker = "C:/Users/56392/AppData/Local/rumd/bin/ld.lld.exe"
