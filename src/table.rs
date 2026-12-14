@@ -20,7 +20,8 @@ impl Table {
         self.aligns.len()
     }
 
-    /// 行数（含表头）。
+    /// 行数（含表头）。和 [`Self::cols`] 对称；表格编辑功能接入后会在界面里用到。
+    #[allow(dead_code)]
     pub fn rows(&self) -> usize {
         self.rows.len()
     }

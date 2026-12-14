@@ -74,12 +74,16 @@ pub struct InlineOutput {
 }
 
 impl InlineOutput {
+// 目前只有测试在用（渲染文本下标 ↔ 源码下标的映射、“段落只有图片”的判定、搜索高亮）；
+// 所见即所得模式下让查找高亮对准位置要靠它们，所以留着实现和测试。
+    #[allow(dead_code)]
     /// 渲染文本里的字符下标 -> 源码字符下标（越界时取末尾）。
     pub fn source_char(&self, rendered: usize) -> usize {
         let fallback = self.map.last().copied().unwrap_or(0);
         self.map.get(rendered).copied().unwrap_or(fallback) as usize
     }
 
+    #[allow(dead_code)]
     /// 源码字符范围 -> 渲染文本里的字符范围（用于高亮搜索命中）。没有对应的渲染字符时返回 None。
     pub fn rendered_range(&self, source: Range<u32>) -> Option<Range<u32>> {
         let mut start = None;
@@ -105,8 +109,6 @@ pub struct InlineStyle {
     pub wrap_width: f32,
     /// 粗体字体族；None 时用略微放大字号来模拟粗体
     pub bold: Option<FontFamily>,
-    /// 编辑态里标记（`**`、`[]()`）的颜色；None 时用调色板的 marker 色
-    pub marker: Option<Color32>,
     /// 整段文字加删除线（已勾选的任务）
     pub strikethrough: bool,
 }
@@ -119,7 +121,6 @@ impl InlineStyle {
             line_height,
             wrap_width: f32::INFINITY,
             bold: None,
-            marker: None,
             strikethrough: false,
         }
     }
@@ -134,15 +135,6 @@ impl InlineStyle {
         self
     }
 
-    pub fn marker(mut self, color: Color32) -> Self {
-        self.marker = Some(color);
-        self
-    }
-
-    pub fn struck(mut self, on: bool) -> Self {
-        self.strikethrough = on;
-        self
-    }
 }
 
 /// 渲染态：不显示 Markdown 标记。`text` 是块的可编辑文本（可以含换行）。
@@ -201,6 +193,7 @@ pub fn scan_images(text: &str) -> (Vec<ImageRef>, bool) {
 }
 
 /// 段落是否只由图片和空白组成；是的话返回这些图片。
+#[allow(dead_code)]
 pub fn images_of(text: &str) -> Option<Vec<ImageRef>> {
     let (images, has_text) = scan_images(text);
     (!has_text && !images.is_empty()).then_some(images)
@@ -348,7 +341,7 @@ impl<'a> JobBuilder<'a> {
             let count = raw.chars().count() as u32;
             let mut format = TextFormat::simple(
                 self.style.font.clone(),
-                self.style.marker.unwrap_or(self.palette.marker),
+                self.palette.marker,
             );
             format.line_height = Some(self.style.line_height);
             self.job.append(raw, 0.0, format);
@@ -499,6 +492,7 @@ impl<'a> JobBuilder<'a> {
 }
 
 /// 给 [`LayoutJob`] 里指定字符范围加上底色（搜索命中高亮）。范围按 `job.text` 的字符下标给出。
+#[allow(dead_code)]
 pub fn highlight_range(job: &mut LayoutJob, range: Range<u32>, color: Color32) {
     let text_len = job.text.chars().count() as u32;
     let start = range.start.min(text_len);
@@ -537,6 +531,8 @@ pub fn highlight_range(job: &mut LayoutJob, range: Range<u32>, color: Color32) {
     job.sections = sections;
 }
 
+/// 字符下标 -> 字节偏移（越界时取文本末尾）。
+#[allow(dead_code)]
 fn char_to_byte(s: &str, char_idx: usize) -> usize {
     s.char_indices().nth(char_idx).map(|(b, _)| b).unwrap_or(s.len())
 }

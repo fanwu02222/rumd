@@ -17,14 +17,6 @@ pub enum ThemeMode {
     Dark,
 }
 
-impl ThemeMode {
-    pub fn toggle(self) -> Self {
-        match self {
-            ThemeMode::Light => ThemeMode::Dark,
-            ThemeMode::Dark => ThemeMode::Light,
-        }
-    }
-}
 
 /// 主题预设：一套完整配色。`light` / `dark` 是最初的明暗两套，其余是常用配色方案。
 /// 旧配置文件里的 `"light"` / `"dark"` 原样兼容；没见过的名字退回浅色。

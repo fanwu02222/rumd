@@ -70,8 +70,6 @@ pub enum Command {
     Math,
     Table,
     Rule,
-    Undo,
-    Redo,
 }
 
 /// 画一帧编辑器需要的外部参数。
@@ -606,6 +604,7 @@ impl Editor {
 
     /// 用给定的原始输入跑一帧：画在根 Ui 上，并处理掉这一帧的输出。
     /// egui 要求每帧的输出都被处理（真实应用里由 eframe 负责），这里直接清空纹理增量。
+    #[cfg(test)]
     pub fn show_ui(
         &mut self,
         ctx: &Context,
@@ -639,12 +638,6 @@ impl Editor {
         (before.matches('\n').count() + 1, col + 1)
     }
 
-    /// 选区在全文中的字节范围。
-    pub fn selection_bytes(&self, doc: &Document) -> Option<Range<usize>> {
-        let ((id, _), sel) = self.focus.as_ref().zip(self.selection.as_ref())?;
-        let block = doc.block(*id)?;
-        Some(byte_of(doc, block, sel.start)..byte_of(doc, block, sel.end))
-    }
 
     /// 把光标放到全文 `byte` 处（大纲跳转、搜索定位）。
     pub fn jump_to(&mut self, ctx: &Context, doc: &Document, byte: usize) {
@@ -658,10 +651,6 @@ impl Editor {
         }
     }
 
-    /// 聚焦某个块，光标放在它正文的第 `cursor` 个字符前。
-    pub fn focus_block(&mut self, ctx: &Context, doc: &Document, id: BlockId, cursor: usize) {
-        self.set_focus(ctx, doc, id, cursor);
-    }
 
     /// 在光标处插入 Markdown 文本（图片引用、链接等）；有选区时替换选区。
     pub fn insert_at_cursor(&mut self, ctx: &Context, doc: &mut Document, text: &str) -> bool {
@@ -683,8 +672,6 @@ impl Editor {
 
     pub fn run_command(&mut self, ctx: &Context, doc: &mut Document, cmd: Command) -> bool {
         match cmd {
-            Command::Undo => return self.undo(ctx, doc),
-            Command::Redo => return self.redo(ctx, doc),
             _ => {}
         }
         let Some((id, caret)) = self.focus else { return false };

@@ -119,17 +119,20 @@ impl SourceEditor {
                             ui.painter().rect_filled(hl, 0.0, palette.focus_bg);
 
                             let mut text = doc.text.clone();
-                            let mut laid_out: Option<f32> = None;
+                            // 闭包是 move 的，外面还要读它写下的宽度，所以共享所有权（Rc）+ 内部可变（Cell）；
+                            // 不用“先放个 None 再被闭包改写”是因为那个初值永远读不到，编译器会报死值
+                            let laid_out = std::rc::Rc::new(std::cell::Cell::new(None::<f32>));
+                            let laid_out_in = std::rc::Rc::clone(&laid_out);
                             let look = *look;
                             let mut layouter = move |ui: &Ui, buf: &dyn TextBuffer, _wrap_width: f32| -> Arc<Galley> {
                                 let job = build_job(buf.as_str(), &look, line_cache);
                                 let galley = ui.fonts_mut(|f| f.layout_job(job));
-                                laid_out = Some(galley.size().x);
+                                laid_out_in.set(Some(galley.size().x));
                                 galley
                             };
                             let output =
                                 TextEdit::multiline(&mut text).id(id).frame(Frame::NONE).desired_width(f32::INFINITY).desired_rows(1).lock_focus(true).layouter(&mut layouter).show(ui);
-                            if let Some(w) = laid_out {
+                            if let Some(w) = laid_out.get() {
                                 *text_width = w;
                             }
                             ui.set_min_width(text_width.max(view_w) + 24.0);

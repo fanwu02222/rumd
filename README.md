@@ -24,7 +24,8 @@
 - 大纲侧边栏，点标题跳转
 - 七套主题配色：浅色、深色、羊皮纸、护眼绿、墨蓝、夜紫、高对比（状态栏或视图菜单切换，记在配置里）
 - 字号、界面缩放- 导出 HTML（自包含，本地图片内嵌）和 PDF（调用系统自带的 Edge 无头打印）
-- 窗口图标（`assets/icon.png`）；启动时自动把 `assets/rumd.ico` 补到窗口类上，任务栏 / Alt+Tab 也能显示图标
+- 图标：`build.cmd build --release` 构建完成后由 `tools/embed-icon` 把 `assets/rumd.ico` 嵌进 exe（资源管理器、任务栏固定按钮、文件关联都读它）；
+  启动时 `src/winicons.rs` 再把图标补到窗口类上，任务栏 / Alt+Tab 也能显示
 - 帮助菜单里可把 rumd 登记为 .md 的打开方式（写当前用户注册表，无需管理员；首次使用仍需在资源管理器的“打开方式”里确认一次）
 **命令行**
 
@@ -42,8 +43,7 @@ rumd --screenshot <png> --exit-after 20000  截图后退出（调试用）
 - 设置窗口（现在主题、字号、缩放在界面和配置文件里都能改；.md 关联在帮助菜单里）
 - 导出模板与打印设置（页边距、页码、纸张大小）
 - 表格的行列增删、图片尺寸调整
-- 可执行文件本身的文件图标（资源管理器里显示的那种）：机器上没有 `rc.exe` / `windres`，
-  窗口类图标已由 `src/winicons.rs` 在运行时补上；想要 exe 内嵌资源，装上资源编译器后放进 `build.rs` 即可
+- 版本信息（文件属性里的产品名、版本号、版权）：`tools/embed-icon` 目前只嵌图标
 ## 开发
 
 ```powershell
@@ -89,9 +89,15 @@ src/
   theme.rs           调色板、字体、egui 样式
   config.rs          设置持久化（含主题预设）
   winicons.rs        任务栏 / Alt+Tab 图标（类图标、AppUserModelID）
-  assoc.rs           .md 文件关联（写当前用户注册表）  logging.rs         文件日志与 panic 记录
+  assoc.rs           .md 文件关联（写当前用户注册表）
+  logging.rs         文件日志与 panic 记录
   export.rs          HTML / PDF 导出
 assets/              icon.png、rumd.ico 及各尺寸 PNG
+tools/
+  build-tools.ps1    构建 / 安装下面三个工具到 %LOCALAPPDATA%\rumd\bin（build.cmd 会自动调用）
+  dlltool-shim/      dlltool 替代品 + 链接器包装（ld.lld.exe）
+  embed-icon/        构建后把图标嵌进 exe，不需要资源编译器
+build.cmd            推荐入口：自动准备工具、构建，发布版构建后自动嵌图标
 ```
 
 几条贯穿全局的约定：

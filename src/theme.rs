@@ -464,12 +464,6 @@ impl Typography {
         FontId::proportional(self.heading[index])
     }
 
-    /// 指定粗体字体族。
-    pub fn with_bold(mut self, bold: Option<FontFamily>) -> Self {
-        self.bold = bold;
-        self
-    }
-
     /// 正文行高（像素）。
     pub fn body_line_height(&self) -> f32 {
         self.body * self.line_height

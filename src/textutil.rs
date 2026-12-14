@@ -1,4 +1,6 @@
-//! 文本工具：字节/字符索引换算、行处理、显示宽度、字数统计、行尾归一化。
+//! 文本工具：字节/字符索引换算、行处理、行尾归一化。
+//!
+//! 字数统计不在这里：状态栏用 `app::counts`，口径由它自己的测试锁定。
 
 use std::ops::Range;
 
@@ -57,13 +59,6 @@ pub fn byte_to_char(s: &str, byte: usize) -> usize {
     s[..byte].chars().count()
 }
 
-/// 行首空格数（Tab 记为 1）。
-pub fn leading_spaces(line: &str) -> usize {
-    line.chars()
-        .take_while(|&c| c == ' ' || c == '\t')
-        .count()
-}
-
 /// 去掉 UTF-8 BOM。
 pub fn strip_bom(s: &str) -> &str {
     s.strip_prefix('\u{feff}').unwrap_or(s)
@@ -76,102 +71,6 @@ pub fn normalize_newlines(s: &str) -> (String, bool) {
     } else {
         (s.to_string(), false)
     }
-}
-
-fn is_wide(c: char) -> bool {
-    let u = c as u32;
-    (0x1100..=0x115F).contains(&u)
-        || ((0x2E80..=0xA4CF).contains(&u) && u != 0x303F)
-        || (0xAC00..=0xD7A3).contains(&u)
-        || (0xF900..=0xFAFF).contains(&u)
-        || (0xFE30..=0xFE6F).contains(&u)
-        || (0xFF00..=0xFF60).contains(&u)
-        || (0xFFE0..=0xFFE6).contains(&u)
-        || (0x20000..=0x3FFFD).contains(&u)
-}
-
-/// 终端意义上的显示宽度（全角/CJK 字符算 2）。
-pub fn display_width(s: &str) -> usize {
-    s.chars()
-        .filter(|c| !c.is_control())
-        .map(|c| if is_wide(c) { 2 } else { 1 })
-        .sum()
-}
-
-/// 是否中日韩文字（按"字"计数）。
-pub fn is_cjk(c: char) -> bool {
-    let u = c as u32;
-    (0x4E00..=0x9FFF).contains(&u)
-        || (0x3400..=0x4DBF).contains(&u)
-        || (0x3040..=0x30FF).contains(&u)
-        || (0xAC00..=0xD7A3).contains(&u)
-        || (0xF900..=0xFAFF).contains(&u)
-        || (0x20000..=0x2FA1F).contains(&u)
-}
-
-/// 字数统计：CJK 按字计，其余按"字母数字连续串"计词。
-pub fn count_words(text: &str) -> usize {
-    let mut words = 0usize;
-    let mut in_word = false;
-    for c in text.chars() {
-        if is_cjk(c) {
-            words += 1;
-            in_word = false;
-        } else if c.is_alphanumeric() || c == '_' {
-            if !in_word {
-                words += 1;
-                in_word = true;
-            }
-        } else {
-            in_word = false;
-        }
-    }
-    words
-}
-
-/// 字符数（不含空白）。
-pub fn count_chars(text: &str) -> usize {
-    text.chars().filter(|c| !c.is_whitespace()).count()
-}
-
-/// 文档统计信息。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Stats {
-    pub words: usize,
-    pub chars: usize,
-    pub lines: usize,
-}
-
-impl Stats {
-    pub fn of(text: &str) -> Self {
-        let mut lines = text.split('\n').count();
-        if text.is_empty() {
-            lines = 0;
-        }
-        Self { words: count_words(text), chars: count_chars(text), lines }
-    }
-
-    /// 估计阅读分钟数。
-    pub fn reading_minutes(&self) -> usize {
-        (self.words + 299) / 300
-    }
-}
-
-/// 全文字节偏移 -> (行号从 1 开始, 列显示宽度从 1 开始)。
-pub fn line_col(text: &str, byte: usize) -> (usize, usize) {
-    let byte = clamp_boundary(text, byte);
-    let mut line = 1usize;
-    let mut line_start = 0usize;
-    for (i, b) in text.bytes().enumerate() {
-        if i >= byte {
-            break;
-        }
-        if b == b'\n' {
-            line += 1;
-            line_start = i + 1;
-        }
-    }
-    (line, display_width(&text[line_start..byte]) + 1)
 }
 
 #[cfg(test)]
@@ -199,16 +98,4 @@ mod tests {
         assert_eq!(char_to_byte(s, 99), s.len());
     }
 
-    #[test]
-    fn words() {
-        assert_eq!(count_words("hello world"), 2);
-        assert_eq!(count_words("你好，世界!"), 4);
-        assert_eq!(count_words("Rust 是 system 编程语言"), 7); // 中文按字计
-    }
-
-    #[test]
-    fn line_col_cjk() {
-        let (l, c) = line_col("ab\n你好x", 3 + 6);
-        assert_eq!((l, c), (2, 5));
-    }
 }

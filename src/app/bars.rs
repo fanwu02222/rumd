@@ -198,6 +198,13 @@ impl App {
         let ctx = ui.ctx().clone();
         let mut info = String::new();
         let mut source = false;
+        if self.find_open {
+            // 让查找栏的“第几个 / 共几个”跟着光标走
+            if let Some(t) = self.active_tab() {
+                let caret = t.editor.caret_byte(&t.doc);
+                self.search.select_at(caret);
+            }
+        }
         if let Some(t) = self.active_tab() {
             let (line, col) = t.editor.caret_line_col(&t.doc);
             let (lines, chars, words) = super::counts(&t.doc.text);

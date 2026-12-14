@@ -301,6 +301,10 @@ impl App {
             self.active = self.tabs.len().saturating_sub(1);
         }
         self.search_stale = true;
+        // 最后一个标签页也关了：图片缓存没人用了，释放掉（它是所有标签页共享的，不能关一个就清）
+        if self.tabs.is_empty() {
+            self.images.clear();
+        }
     }
 
     /// 退出：有没保存的就先问。

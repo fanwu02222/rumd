@@ -1,0 +1,16 @@
+[package]
+name = "embed-icon"
+version = "0.1.0"
+edition = "2021"
+description = "Embed an icon group into a Windows PE file without a resource compiler, via BeginUpdateResource/UpdateResource"
+license = "MIT"
+
+[[bin]]
+name = "embed-icon"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 1
+strip = true

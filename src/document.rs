@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::block::{self, Block, BlockId, BlockKind, ListMarker};
-use crate::textutil::{self, char_to_byte, Stats};
+use crate::textutil::{self, char_to_byte};
 
 /// 一次编辑操作的结果。
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -110,16 +110,6 @@ impl Document {
         Ok(doc)
     }
 
-    pub fn save(&mut self) -> io::Result<()> {
-        let Some(path) = self.path.clone() else {
-            return Err(io::Error::new(io::ErrorKind::NotFound, "文档还没有保存路径"));
-        };
-        let version = self.version;
-        let mtime = Self::write_to(&self.text, &path, self.crlf)?;
-        self.mark_saved(version, mtime);
-        Ok(())
-    }
-
     /// 把 `text` 写到 `path`：先写旁边的临时文件，再改名顶替。写到一半断电、崩溃都不会损坏原文件。
     /// 成功后返回文件新的修改时间。
     pub fn write_to(text: &str, path: &Path, crlf: bool) -> io::Result<SystemTime> {
@@ -189,10 +179,6 @@ impl Document {
 
     pub fn dir(&self) -> Option<PathBuf> {
         self.path.as_ref().and_then(|p| p.parent()).map(Path::to_path_buf)
-    }
-
-    pub fn stats(&self) -> Stats {
-        Stats::of(&self.text)
     }
 
     pub fn block_index(&self, id: BlockId) -> Option<usize> {

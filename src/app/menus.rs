@@ -202,7 +202,13 @@ impl App {
             self.dialog = Some(Dialog::Message { title: String::from("快捷键"), text: String::from(SHORTCUTS) });
         }
         ui.separator();
-        if ui.button("把 rumd 设为 .md 的打开方式…").clicked() {
+        // 已经按当前路径登记过就不再显示成可点的动作，免得用户以为还没生效
+        let registered = crate::assoc::is_registered();
+        let register_button = ui.add_enabled(
+            !registered,
+            egui::Button::new(if registered { "rumd 已登记为 .md 的打开方式 ✓" } else { "把 rumd 设为 .md 的打开方式…" }),
+        );
+        if register_button.clicked() {
             let result = crate::assoc::register();
             self.dialog = Some(match result {
                 Ok(()) => Dialog::Message {

@@ -130,7 +130,6 @@ pub struct TableCell {
 /// 绘制元素，坐标相对块的左上角。
 pub enum Part {
     Galley(Vec2, Arc<Galley>),
-    Fill(Rect, Color32, u8),
     Frame(Rect, Color32, f32, u8),
     Line(Vec2, Vec2, Color32, f32),
     Image(Rect, TextureHandle),
@@ -139,6 +138,8 @@ pub enum Part {
 
 /// 一个只读块的排版结果。
 pub struct BlockLayout {
+    /// 这份排版属于哪个块；块级交互（点击、缓存失效）接入后要靠它对回去。
+    #[allow(dead_code)]
     pub id: BlockId,
     pub width: f32,
     pub size: Vec2,
@@ -743,9 +744,6 @@ pub fn paint_front(ui: &Ui, layout: &BlockLayout, origin: Pos2, look: &Look<'_>)
     for part in &layout.parts {
         match part {
             Part::Galley(pos, galley) => painter.galley(origin + *pos, galley.clone(), Color32::PLACEHOLDER),
-            Part::Fill(r, color, radius) => {
-                painter.rect_filled(r.translate(offset), CornerRadius::same(*radius), *color);
-            }
             Part::Frame(r, color, width, radius) => {
                 painter.rect_stroke(
                     r.translate(offset),
@@ -771,11 +769,6 @@ pub fn paint_front(ui: &Ui, layout: &BlockLayout, origin: Pos2, look: &Look<'_>)
     }
 }
 
-/// 画一个只读块。`origin` 是块的左上角（屏幕坐标）。
-pub fn paint(ui: &Ui, layout: &BlockLayout, origin: Pos2, look: &Look<'_>) {
-    paint_back(ui, layout, origin, look);
-    paint_front(ui, layout, origin, look);
-}
 fn paint_table(painter: &Painter, rect: Rect, cells: &[TableCell], head_bg: Color32, rule: Color32, origin: Pos2) {
     let px = |v: f32| painter.round_to_pixel_center(v);
     let line = Stroke::new(1.0, rule);
