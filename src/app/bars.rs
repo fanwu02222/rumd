@@ -1,4 +1,4 @@
-//! 标签栏、查找栏、状态栏、侧边栏（大纲）和正文区域。
+//! 标签栏、查找栏、状态栏、侧边栏里的大纲和正文区域。侧边栏本身在 `tree.rs`。
 
 use egui::{Color32, Id, Key, Layout, Modifiers, RichText, TextEdit, TextWrapMode, Ui};
 
@@ -252,7 +252,7 @@ impl App {
         }
     }
 
-    pub(super) fn sidebar(&mut self, ui: &mut Ui) {
+    pub(super) fn outline_ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let Some(tab) = self.active_tab() else { return };
         let caret = tab.editor.caret_byte(&tab.doc);
@@ -264,17 +264,6 @@ impl App {
             .collect();
         let current = headings.iter().rposition(|(start, _, _)| *start <= caret);
         let mut jump = None;
-        let mut hide = false;
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.add_space(6.0);
-            ui.label(RichText::new("大纲").strong());
-            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(4.0);
-                hide = ui.small_button("×").on_hover_text("隐藏侧边栏（Ctrl+\\）").clicked();
-            });
-        });
-        ui.separator();
         egui::ScrollArea::vertical().id_salt("rumd-outline").auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
             if headings.is_empty() {
@@ -294,9 +283,6 @@ impl App {
             }
             ui.add_space(8.0);
         });
-        if hide {
-            self.config.show_sidebar = false;
-        }
         if let Some(byte) = jump {
             if let Some(t) = self.tabs.get_mut(self.active) {
                 t.editor.jump_to(&ctx, &t.doc, byte);

@@ -18,6 +18,7 @@ mod config;
 mod document;
 mod editor;
 mod export;
+mod filetree;
 mod images;
 mod inline;
 mod logging;

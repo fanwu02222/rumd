@@ -40,6 +40,22 @@ impl App {
         });
     }
 
+    /// 选一个文件夹当文件树的根目录。
+    pub(super) fn pick_folder(&mut self) {
+        if !self.begin_pick() {
+            return;
+        }
+        let tx = self.tx.clone();
+        let dir = self.active_dir();
+        std::thread::spawn(move || {
+            let mut dialog = rfd::FileDialog::new().set_title("打开文件夹");
+            if let Some(dir) = dir {
+                dialog = dialog.set_directory(dir);
+            }
+            let _ = tx.send(Job::PickedOpen(dialog.pick_folder().into_iter().collect()));
+        });
+    }
+
     pub(super) fn pick_save(&mut self, id: usize) {
         if !self.begin_pick() {
             return;
@@ -148,6 +164,8 @@ impl App {
                     self.end_pick();
                     self.open_paths(paths);
                 }
+                Job::TreeListed(dir, listed) => self.tree_listed(dir, listed),
+                Job::TreeTrashed(path, result) => self.tree_trashed(path, result),
                 Job::PickedSave(picked, id) => {
                     self.end_pick();
                     match picked {

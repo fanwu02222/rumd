@@ -30,6 +30,7 @@ mod menus;
 mod pickers;
 mod save;
 mod settings;
+mod tree;
 
 /// 一个打开的文档。
 pub struct Tab {
@@ -55,6 +56,10 @@ pub(crate) enum Job {
     Saved(usize, u64, PathBuf, Result<SystemTime, String>),
     Exported(Result<PathBuf, String>),
     PickedImage(Option<PathBuf>),
+    /// 文件树：一个目录列完了（目录, 它的直接子项）
+    TreeListed(PathBuf, Result<Vec<crate::filetree::Node>, String>),
+    /// 文件树：移到回收站的结果（被删的那一项, 结果）
+    TreeTrashed(PathBuf, Result<(), String>),
 }
 
 /// “先保存再关闭”要关的是什么。
@@ -112,6 +117,10 @@ pub struct App {
     dialog: Option<dialogs::Dialog>,
     /// 设置对话框停在哪个分类（关了再开还在那一页）
     settings_page: settings::SettingsPage,
+    /// 左侧面板里文件树的状态
+    tree: crate::filetree::FileTree,
+    /// 下次画面时把键盘焦点放进“新建 / 重命名”的输入框
+    prompt_focus: bool,
     toast: Option<Toast>,
     /// 保存完之后要做的事
     closing: Option<Closing>,
@@ -170,6 +179,8 @@ impl App {
             jobs,
             dialog: None,
             settings_page: Default::default(),
+            tree: Default::default(),
+            prompt_focus: false,
             toast: None,
             closing: None,
             save_queue: Vec::new(),
@@ -195,6 +206,11 @@ impl App {
         if std::env::var("RUMD_START_DIALOG").as_deref() == Ok("settings") {
             app.dialog = Some(dialogs::Dialog::Settings);
         }
+        // 同样是调试 / 截图用：RUMD_START_SIDEBAR=files 让侧边栏停在文件页
+        if std::env::var("RUMD_START_SIDEBAR").as_deref() == Ok("files") {
+            app.config.show_sidebar = true;
+            app.config.sidebar_page = crate::config::SidebarPage::Files;
+        }
         app
     }
 
@@ -202,7 +218,7 @@ impl App {
     fn open_start_files(&mut self) {
         for path in self.launch.files.clone() {
             if path.is_dir() {
-                self.config.workspace_dir = Some(path);
+                self.open_folder(path);
                 continue;
             }
             self.open_doc(Document::open(&path).map_err(|e| format!("{}：{e}", path.display())));
@@ -276,11 +292,18 @@ impl App {
     pub(super) fn open_paths(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
         for path in paths {
             if path.is_dir() {
-                self.config.workspace_dir = Some(path);
+                self.open_folder(path);
                 continue;
             }
             self.open_doc(Document::open(&path).map_err(|e| format!("{}：{e}", path.display())));
         }
+    }
+
+    /// 把一个文件夹当成文件树的根目录：亮出侧边栏，停在文件页。
+    pub(super) fn open_folder(&mut self, path: PathBuf) {
+        self.config.workspace_dir = Some(path);
+        self.config.show_sidebar = true;
+        self.config.sidebar_page = crate::config::SidebarPage::Files;
     }
 
     pub(super) fn new_tab(&mut self) {
@@ -355,7 +378,10 @@ impl App {
         if self.find_open {
             egui::Panel::top("rumd-find").exact_size(34.0).show(ui, |ui| self.find_bar(ui));
         }
-        if self.config.show_sidebar && !self.tabs.is_empty() {
+        // 没有标签页时只有文件树还有意义（工作区定下来之后照样能从里面打开文件）
+        let files_without_tabs =
+            self.config.sidebar_page == crate::config::SidebarPage::Files && self.config.workspace_dir.is_some();
+        if self.config.show_sidebar && (!self.tabs.is_empty() || files_without_tabs) {
             let width = self.config.sidebar_width;
             let panel = egui::Panel::left("rumd-sidebar")
                 .default_size(width)

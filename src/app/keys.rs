@@ -30,6 +30,9 @@ impl App {
         if pressed(cmd, Key::O) {
             self.pick_open();
         }
+        if pressed(cmd | Modifiers::SHIFT, Key::O) {
+            self.pick_folder();
+        }
         if pressed(cmd, Key::N) {
             self.new_tab();
         }

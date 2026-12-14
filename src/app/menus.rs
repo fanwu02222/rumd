@@ -30,6 +30,9 @@ impl App {
         if item(ui, "打开…", "Ctrl+O").clicked() {
             self.pick_open();
         }
+        if item(ui, "打开文件夹…", "Ctrl+Shift+O").clicked() {
+            self.pick_folder();
+        }
         let recent = self.config.recent_files.clone();
         if !recent.is_empty() {
             egui::menu::SubMenuButton::new("打开最近").ui(ui, |ui| {
@@ -266,6 +269,7 @@ fn short_path(path: &str) -> String {
 pub(super) const SHORTCUTS: &str = "\
 文件
 　Ctrl+N　新建　　　Ctrl+O　打开
+　Ctrl+Shift+O　打开文件夹（文件树的根目录）
 　Ctrl+S　保存　　　Ctrl+Shift+S　另存为
 　Ctrl+W　关闭标签页　　Ctrl+Tab　切换标签页
 

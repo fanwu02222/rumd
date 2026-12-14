@@ -17,7 +17,6 @@ pub enum ThemeMode {
     Dark,
 }
 
-
 /// 主题预设：一套完整配色。`light` / `dark` 是最初的明暗两套，其余是常用配色方案。
 /// 旧配置文件里的 `"light"` / `"dark"` 原样兼容；没见过的名字退回浅色。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -75,6 +74,16 @@ impl ThemePreset {
     }
 }
 
+/// 左侧面板显示什么。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum SidebarPage {
+    #[default]
+    #[serde(rename = "outline")]
+    Outline,
+    #[serde(rename = "files")]
+    Files,
+}
+
 /// 设置。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -87,6 +96,8 @@ pub struct Config {
     pub show_sidebar: bool,
     pub show_outline: bool,
     pub sidebar_width: f32,
+    /// 侧边栏停在「文件」还是「大纲」
+    pub sidebar_page: SidebarPage,
     pub outline_width: f32,
     /// 文件树的根目录（None = 当前文件所在目录）。
     pub workspace_dir: Option<PathBuf>,
@@ -108,6 +119,7 @@ impl Default for Config {
             show_sidebar: true,
             show_outline: true,
             sidebar_width: 230.0,
+            sidebar_page: SidebarPage::Outline,
             outline_width: 220.0,
             workspace_dir: None,
             recent_files: Vec::new(),
