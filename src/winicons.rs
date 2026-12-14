@@ -1,12 +1,14 @@
 //! Windows 任务栏 / Alt+Tab 图标。
 //!
-//! egui 的 [`egui::ViewportBuilder::with_icon`] 只设置了窗口图标（WM_SETICON），
+//! egui 的 [`egui::ViewportBuilder::with_icon`] 只设置了"窗口图标"（WM_SETICON），
 //! 窗口"类"上的图标是空的；任务栏和 Alt+Tab 在部分场景会退回类图标，而这个 exe
 //! 又没有内嵌资源（机器上没有 rc.exe / windres），所以看起来就是一块白板。
-//! 这里在启动后把内嵌的 rumd.ico 解出来，自己补到窗口类上；顺带注册应用身份
-//! （AppUserModelID），让任务栏把 rumd 当成一个独立应用。
+//! 启动后由后台线程解出内嵌的 rumd.ico，等主窗口出现，把类图标补上；
+//! 顺带注册应用身份（AppUserModelID），让任务栏把 rumd 当成一个独立应用。
+//! 注意：eframe 启动早期会有别的可见顶层窗口，所以这里只认"带标题"的主窗口，
+//! 并且写完立刻读回验证。
 
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::Mutex;
 
 /// 应用身份（AppUserModelID）：任务栏分组、固定按钮都用它识别应用。
 pub fn set_app_id() {
@@ -32,7 +34,12 @@ extern "system" {
     fn GetWindowThreadProcessId(hwnd: isize, pid: *mut u32) -> u32;
     fn IsWindowVisible(hwnd: isize) -> i32;
     fn GetWindow(hwnd: isize, cmd: u32) -> isize;
+    fn GetWindowTextLengthW(hwnd: isize) -> i32;
+    fn GetClassNameW(hwnd: isize, buf: *mut u16, max: i32) -> i32;
     fn SetClassLongPtrW(hwnd: isize, index: i32, value: isize) -> isize;
+    fn GetClassLongPtrW(hwnd: isize, index: i32) -> isize;
+    fn SetLastError(code: u32);
+    fn GetLastError() -> u32;
     fn CreateIconFromResourceEx(
         presbits: *const u8,
         size: u32,
@@ -44,38 +51,75 @@ extern "system" {
     ) -> isize;
 }
 
-static FOUND: AtomicIsize = AtomicIsize::new(0);
+/// 枚举到的候选主窗口：本进程、可见、无属主、带标题。
+static FOUND: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 
 extern "system" fn enum_cb(hwnd: isize, _lparam: isize) -> i32 {
     unsafe {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, &mut pid);
-        // 本进程的、可见的、没有属主的顶层窗口 = 主窗口
-        if pid == std::process::id() && IsWindowVisible(hwnd) == 1 && GetWindow(hwnd, GW_OWNER) == 0 {
-            FOUND.store(hwnd, Ordering::Relaxed);
-            return 0; // 找到了，停止枚举
+        if pid == std::process::id()
+            && IsWindowVisible(hwnd) == 1
+            && GetWindow(hwnd, GW_OWNER) == 0
+            && GetWindowTextLengthW(hwnd) > 0
+        {
+            if let Ok(mut v) = FOUND.lock() {
+                v.push(hwnd);
+            }
         }
     }
     1
 }
 
-/// 把图标设到窗口类上（类图标是任务栏 / Alt+Tab 的兜底来源）。成功返回 true。
+/// 返回窗口的类名（日志用）。
+fn class_name(hwnd: isize) -> String {
+    let mut buf = [0u16; 64];
+    // SAFETY：buf 是本函数提供的可写缓冲，长度 64
+    unsafe {
+        GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..len])
+}
+
+/// 给所有候选主窗口补类图标；全部读回非零才算成功。
 fn fix_once(big: isize, small: isize) -> bool {
-    FOUND.store(0, Ordering::Relaxed);
+    if let Ok(mut v) = FOUND.lock() {
+        v.clear();
+    }
     // SAFETY：回调符合 EnumWindows 的签名，lparam 没用到
     unsafe {
         EnumWindows(Some(enum_cb), 0);
     }
-    let hwnd = FOUND.load(Ordering::Relaxed);
-    if hwnd == 0 {
+    let list: Vec<isize> = FOUND.lock().map(|v| v.clone()).unwrap_or_default();
+    if list.is_empty() {
         return false;
     }
-    // SAFETY：hwnd 是刚枚举到的本进程有效窗口，两个常量取自 WinUser.h
-    unsafe {
-        SetClassLongPtrW(hwnd, GCLP_HICON, big);
-        SetClassLongPtrW(hwnd, GCLP_HICONSM, small);
+    let mut ok = true;
+    for &hwnd in &list {
+        // SAFETY：hwnd 是本进程刚枚举到的有效窗口，常量取自 WinUser.h
+        unsafe {
+            let had_b = GetClassLongPtrW(hwnd, GCLP_HICON);
+            let had_s = GetClassLongPtrW(hwnd, GCLP_HICONSM);
+            if had_b != 0 && had_s != 0 {
+                continue; // 早已设置好
+            }
+            SetLastError(0);
+            let rb = SetClassLongPtrW(hwnd, GCLP_HICON, big);
+            let e1 = GetLastError();
+            let rs = SetClassLongPtrW(hwnd, GCLP_HICONSM, small);
+            let back_b = GetClassLongPtrW(hwnd, GCLP_HICON);
+            let back_s = GetClassLongPtrW(hwnd, GCLP_HICONSM);
+            log::info!(
+                "winicons: hwnd=0x{hwnd:08x} class={:?} 写入 big={rb:#x}(err={e1}) small={rs:#x} 读回 big={back_b:#x} small={back_s:#x}",
+                class_name(hwnd)
+            );
+            if back_b == 0 || back_s == 0 {
+                ok = false;
+            }
+        }
     }
-    true
+    ok
 }
 
 /// 从 .ico 文件字节里挑出两张图（大图 48、小图 16），做成 HICON（裸句柄值）。
@@ -120,22 +164,29 @@ fn icons_from_ico(bytes: &[u8]) -> Option<(isize, isize)> {
     let big = entries.iter().min_by_key(|(w, _, _)| w.abs_diff(48)).copied()?;
     // 小图标：最接近 16 的那张，按 16x16 建
     let small = entries.iter().min_by_key(|(w, _, _)| w.abs_diff(16)).copied()?;
+    log::info!(
+        "winicons: rumd.ico 共 {} 张图，选 big={}px small={}px",
+        count, big.0, small.0
+    );
     let hbig = make(big, true)?;
     let hsmall = make(small, false)?;
     Some((hbig, hsmall))
 }
 
-/// 启动后台线程：等主窗口出现（最多约 10 秒），把类图标补上。
+/// 启动后台线程：等主窗口出现（最多约 5 秒），把类图标补上。
 pub fn fix_when_window_ready() {
     std::thread::spawn(|| {
         let Some((big, small)) = icons_from_ico(include_bytes!("../assets/rumd.ico")) else {
+            log::warn!("winicons: 解析 rumd.ico 失败，类图标保持默认");
             return;
         };
-        for _ in 0..100 {
+        for i in 0..25 {
             if fix_once(big, small) {
+                log::info!("winicons: 任务栏/Alt+Tab 类图标就绪（第 {} 次尝试）", i + 1);
                 return;
             }
-            std::thread::sleep(std::time::Duration::from_millis(100));
+            std::thread::sleep(std::time::Duration::from_millis(200));
         }
+        log::warn!("winicons: 5 秒内没有可设置的主窗口，放弃设置类图标");
     });
 }
