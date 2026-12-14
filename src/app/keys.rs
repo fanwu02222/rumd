@@ -46,6 +46,10 @@ impl App {
         if self.find_open && pressed(Modifiers::NONE, Key::Escape) {
             self.find_open = false;
         }
+        if pressed(cmd, Key::Comma) {
+            self.dialog = Some(super::dialogs::Dialog::Settings);
+            self.find_focus = false;
+        }
         if pressed(cmd, Key::Slash) {
             let on = !self.active_tab().is_some_and(|t| t.editor.is_source_mode());
             self.set_source_mode(ctx, on);

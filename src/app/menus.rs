@@ -63,6 +63,10 @@ impl App {
             self.pick_export(true);
         }
         ui.separator();
+        if item(ui, "设置…", "Ctrl+,").clicked() {
+            self.dialog = Some(Dialog::Settings);
+            self.find_focus = false;
+        }
         if ui.add_enabled(has_tab, egui::Button::new("关闭标签页")).clicked() {
             self.close_tab(active);
         }
@@ -259,7 +263,7 @@ fn short_path(path: &str) -> String {
     format!("…{tail}")
 }
 
-const SHORTCUTS: &str = "\
+pub(super) const SHORTCUTS: &str = "\
 文件
 　Ctrl+N　新建　　　Ctrl+O　打开
 　Ctrl+S　保存　　　Ctrl+Shift+S　另存为
@@ -276,6 +280,7 @@ const SHORTCUTS: &str = "\
 　Ctrl+0　正文
 
 视图
+　Ctrl+,　设置
 　Ctrl+/　源码模式
 　Ctrl+\\　侧边栏
 　Ctrl+= / Ctrl+-　放大 / 缩小

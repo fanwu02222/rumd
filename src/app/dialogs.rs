@@ -17,6 +17,8 @@ pub(crate) enum Dialog {
     ChangedOutside(usize),
     /// 只需要点“知道了”的消息
     Message { title: String, text: String },
+    /// 设置对话框
+    Settings,
 }
 
 /// 用户在对话框里选了什么。
@@ -36,7 +38,7 @@ impl App {
             Dialog::Unsaved(id) | Dialog::ChangedOutside(id) => {
                 self.tab(*id).map_or_else(|| String::from("这个文档"), |t| t.doc.title())
             }
-            Dialog::UnsavedAll => String::new(),
+            Dialog::UnsavedAll | Dialog::Settings => String::new(),
             Dialog::Message { title, .. } => title.clone(),
         };
         let mut answer = None;
@@ -91,6 +93,11 @@ impl App {
                     });
                     ui.label(RichText::new("重新加载会丢到这里还没保存的修改。").small().weak());
                 }
+                Dialog::Settings => {
+                    ui.set_min_width(560.0);
+                    ui.set_max_width(640.0);
+                    self.settings_ui(ui);
+                }
                 Dialog::Message { text, .. } => {
                     ui.heading(name.as_str());
                     ui.add_space(6.0);
@@ -122,6 +129,11 @@ impl App {
             }
             (_, _) => {}
         }
+    }
+
+    /// 关掉当前对话框（不做任何后续动作）。
+    pub(super) fn close_dialog(&mut self) {
+        self.dialog = None;
     }
 
     pub(super) fn draw_toast(&mut self, ctx: &Context) {

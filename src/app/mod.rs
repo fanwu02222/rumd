@@ -29,6 +29,7 @@ mod keys;
 mod menus;
 mod pickers;
 mod save;
+mod settings;
 
 /// 一个打开的文档。
 pub struct Tab {
@@ -109,6 +110,8 @@ pub struct App {
     tx: Sender<Job>,
     jobs: Receiver<Job>,
     dialog: Option<dialogs::Dialog>,
+    /// 设置对话框停在哪个分类（关了再开还在那一页）
+    settings_page: settings::SettingsPage,
     toast: Option<Toast>,
     /// 保存完之后要做的事
     closing: Option<Closing>,
@@ -166,6 +169,7 @@ impl App {
             tx,
             jobs,
             dialog: None,
+            settings_page: Default::default(),
             toast: None,
             closing: None,
             save_queue: Vec::new(),
@@ -187,6 +191,10 @@ impl App {
         }
         app.toast("点正文直接编辑 · Ctrl+/ 切换源码模式 · Ctrl+S 保存 · Ctrl+F 查找");
         log::info!("启动完成，打开 {} 个标签页", app.tabs.len());
+        // 调试 / 截图用：RUMD_START_DIALOG=settings 启动时直接打开设置对话框（和 RUMD_LOG 一样只在排查问题时设）
+        if std::env::var("RUMD_START_DIALOG").as_deref() == Ok("settings") {
+            app.dialog = Some(dialogs::Dialog::Settings);
+        }
         app
     }
 
