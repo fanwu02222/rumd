@@ -3,7 +3,7 @@ name = "embed-icon"
 version = "0.1.0"
 edition = "2021"
 description = "Embed an icon group into a Windows PE file without a resource compiler, via BeginUpdateResource/UpdateResource"
-license = "MIT"
+license = "Apache-2.0"
 
 [[bin]]
 name = "embed-icon"

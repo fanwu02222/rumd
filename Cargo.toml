@@ -1,9 +1,9 @@
 [package]
 name = "rumd"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "A Typora-style WYSIWYG Markdown editor written in pure Rust (egui)"
-license = "MIT"
+license = "Apache-2.0"
 
 [dependencies]
 egui = "0.38"
