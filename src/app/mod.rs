@@ -517,6 +517,11 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self) {
+        // 截图是调试动作：不能把它打开的文件当成用户的会话写进配置
+        if self.launch.screenshot.is_some() {
+            log::info!("截图模式退出，不保存设置");
+            return;
+        }
         self.config.session_files = self.tabs.iter().filter_map(|t| t.doc.path.clone()).collect();
         self.config.session_active = self.active_tab().and_then(|t| t.doc.path.clone());
         if let Err(e) = self.config.save() {

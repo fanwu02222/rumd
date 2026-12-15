@@ -132,8 +132,13 @@ impl Default for Config {
 
 impl Config {
     /// 配置文件路径：`<配置目录>/rumd/config.json`。
+    ///
+    /// 环境变量 `RUMD_CONFIG_DIR` 指定了目录时就用它（调试、截图时不想碰用户自己的配置；和 `RUMD_LOG` 一样只在排查问题时设）。
     pub fn path() -> Option<PathBuf> {
-        dirs::config_dir().map(|dir| dir.join("rumd").join("config.json"))
+        match std::env::var_os("RUMD_CONFIG_DIR") {
+            Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir).join("config.json")),
+            _ => dirs::config_dir().map(|dir| dir.join("rumd").join("config.json")),
+        }
     }
 
     /// 读取设置；文件不存在或解析失败时返回默认值。
