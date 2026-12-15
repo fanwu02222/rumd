@@ -640,6 +640,43 @@ pub fn apply(ctx: &egui::Context, preset: ThemePreset, typography: &Typography) 
     palette
 }
 
+/// 深色主题里“弱化”文字和纸面至少要有的对比度（WCAG AA 对普通文字的要求是 4.5）。
+const WEAK_TEXT_CONTRAST: f32 = 4.6;
+
+/// 相对亮度（WCAG）：sRGB 分量转线性后加权。
+fn luminance(c: Color32) -> f32 {
+    fn channel(v: u8) -> f32 {
+        let v = v as f32 / 255.0;
+        if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    }
+    0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
+}
+
+/// 对比度（WCAG）：同色是 1，黑对白是 21。
+fn contrast(a: Color32, b: Color32) -> f32 {
+    let (x, y) = (luminance(a), luminance(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+/// 深色主题的“弱化”文字色：把 `text` 往 `paper` 方向淡，淡到和纸面的对比度刚好是
+/// [`WEAK_TEXT_CONTRAST`]，既比正常文字淡，又读得清。`text` 自己都不够这个对比度时原样返回。
+fn weak_text_color(text: Color32, paper: Color32) -> Color32 {
+    if contrast(text, paper) <= WEAK_TEXT_CONTRAST {
+        return text;
+    }
+    let mut strong = 0.0_f32; // 还够对比度
+    let mut faint = 1.0_f32; // 已经不够
+    for _ in 0..16 {
+        let mid = (strong + faint) / 2.0;
+        if contrast(text.lerp_to_gamma(paper, mid), paper) >= WEAK_TEXT_CONTRAST {
+            strong = mid;
+        } else {
+            faint = mid;
+        }
+    }
+    text.lerp_to_gamma(paper, strong)
+}
+
 /// 界面（菜单、侧栏、状态栏）用的配色：egui 的默认配色，底色换成编辑器纸张色。
 fn ui_visuals(mode: ThemeMode, palette: &EditorPalette) -> Visuals {
     let mut visuals = match mode {
@@ -655,6 +692,15 @@ fn ui_visuals(mode: ThemeMode, palette: &EditorPalette) -> Visuals {
     visuals.text_edit_bg_color = Some(palette.paper);
     // 面板之间、菜单里的分隔线：用正文里水平线的颜色，浅灰，看得见但不抢眼
     visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, palette.rule);
+    // “弱化”文字（非活动标签名、状态栏字数、侧栏里打不开的文件名、各种提示）。
+    // egui 的默认做法是给文字色打六成透明度：浅色纸面上是变淡，深色纸面上却变成发暗发糊，小字看不清。
+    // 深色模式改成按对比度定色；浅色模式保持 egui 默认，观感不变。
+    // 基准取按钮、标签这些正常文字用的颜色，而不是 egui 的非交互文字色 gray(140)——
+    // 后者在深色纸面上本身只有 5 左右的对比度，再淡就没有余量了。
+    if mode == ThemeMode::Dark {
+        let text = visuals.widgets.inactive.fg_stroke.color;
+        visuals.weak_text_color = Some(weak_text_color(text, palette.paper));
+    }
     visuals
 }
 #[cfg(test)]
@@ -673,6 +719,37 @@ mod tests {
             hs.sort();
             hs.dedup();
             assert_eq!(hs.len(), 6, "{:?}: 六级标题颜色各不相同", p);
+        }
+    }
+
+    #[test]
+    fn weak_text_is_legible_on_every_dark_theme() {
+        for p in ThemePreset::all().iter().filter(|p| p.mode() == ThemeMode::Dark) {
+            let pal = EditorPalette::preset(*p);
+            let visuals = ui_visuals(ThemeMode::Dark, &pal);
+            let text = visuals.widgets.inactive.fg_stroke.color;
+            let weak = visuals.weak_text_color.expect("深色主题应该显式指定弱化文字色");
+            let c = contrast(weak, pal.paper);
+            assert!(c >= 4.5, "{p:?}: 弱化文字 {weak:?} 在纸面 {paper:?} 上对比度只有 {c:.2}", p = p, paper = pal.paper);
+            assert!(contrast(weak, pal.paper) < contrast(text, pal.paper), "{:?}: 弱化文字要比正常文字淡", p);
+            assert!(contrast(weak, pal.block_bg) >= 4.0, "{:?}: 弱化文字在面板底色上也要读得清", p);
+        }
+    }
+
+    #[test]
+    fn weak_text_color_keeps_text_that_is_already_faint() {
+        let paper = rgb(0x252b35);
+        assert_eq!(weak_text_color(paper, paper), paper, "和纸面同色时不该凭空变亮");
+        let faint = rgb(0x3a4250);
+        assert_eq!(weak_text_color(faint, paper), faint, "本来就不够对比度的颜色原样返回");
+        let weak = weak_text_color(rgb(0xd7d7d7), paper);
+        assert!((contrast(weak, paper) - 4.5..4.7).contains(&contrast(weak, paper)), "对比度应落在 4.5 到 4.7 之间，实际 {:.3}", contrast(weak, paper));
+    }
+
+    #[test]
+    fn light_theme_keeps_egui_default_weak_text() {
+        for p in ThemePreset::all().iter().filter(|p| p.mode() == ThemeMode::Light) {
+            assert!(ui_visuals(ThemeMode::Light, &EditorPalette::preset(*p)).weak_text_color.is_none(), "{:?}: 浅色主题不改 egui 默认的弱化文字", p);
         }
     }
 
